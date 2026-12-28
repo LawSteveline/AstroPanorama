@@ -1,0 +1,13 @@
+[Unit]
+Description=Startracker Motorsteuerung
+After=network.target
+
+[Service]
+User=pi
+WorkingDirectory=/home/pi/startracker
+ExecStart=/usr/bin/python3 /home/pi/startracker/server.py
+Restart=always
+RestartSec=2
+
+[Install]
+WantedBy=multi-user.target

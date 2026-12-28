@@ -1,0 +1,22 @@
+<!doctype html><html lang="de"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Tilt · Balance</title>
+<style>body{font:17px/1.5 system-ui;background:#0d1926;color:#edf6ff;max-width:680px;margin:2em auto;padding:0 16px}label{display:block}input{width:100%;accent-color:#69dab5}output,b{color:#ffd78b}svg{width:100%;background:#172a3d;border-radius:20px}text{fill:white;font:14px system-ui}h2{font-size:21px}</style>
+<h2>Neigung und Schwerkraft</h2><p>Beispielwerte für die gesamte bewegte Baugruppe. Die Abstände gelten für die waagerechte Ausgangslage. Der gelbe Punkt ist der Schwerpunkt.</p>
+<svg viewBox="0 0 460 340"><path d="M230 10V330" stroke="#69869e" stroke-dasharray="6 5"/><g id="arm"><rect x="144" y="185" width="172" height="28" fill="#7397af" rx="6"/><path d="M230 220 L230 185" stroke="white" stroke-width="5"/><path id="ray" stroke="#ffd78b" stroke-width="2"/></g><circle cx="230" cy="220" r="7" fill="#6fe2bf"/><text x="12" y="240">Kippachse</text><path id="force" stroke="#ffd78b" stroke-width="3" fill="none"/><circle id="mass" r="8" fill="#ffd78b"/><path id="lever" stroke="#f88" stroke-width="4"/><text x="12" y="325">Rot = wirksamer Hebelarm</text></svg>
+<div id="fields"></div><h2 id="answer"></h2>
+<p>Schon bei mittiger Montage wächst das Kippmoment beim Neigen, wenn der Schwerpunkt hoch liegt. Für die Balance müssen Höhe und Längsposition stimmen. Reibung, Beschleunigung, Kabelzug und Getriebespiel sind hier ausgeklammert. Keine Traglastfreigabe.</p>
+<script>
+const el=id=>document.getElementById(id);
+for(const [id,title,lo,hi,val,step] of [['kg','Masse in kg',.1,6,3,.1],['x','Versatz nach vorn in mm',-100,100,0,1],['z','Höhe über der Achse in mm',-40,200,140,1],['a','Neigung nach oben in Grad',-60,60,20,1]]){
+ el('fields').insertAdjacentHTML('beforeend','<label>'+title+' · <output id="'+id+'o"></output><input type="range" id="'+id+'" min="'+lo+'" max="'+hi+'" value="'+val+'" step="'+step+'"></label>')}
+function update(){
+ const [kg,x,z,a]=['kg','x','z','a'].map(id=>{el(id+'o').textContent=el(id).value;return +el(id).value});
+ const r=a*Math.PI/180,h=x*Math.cos(r)-z*Math.sin(r),X=230+.86*h,Y=220-.86*(z*Math.cos(r)+x*Math.sin(r));
+ el('arm').setAttribute('transform','rotate('+(-a)+' 230 220)');
+ el('ray').setAttribute('d','M230 220 L'+(230+.86*x)+' '+(220-.86*z));
+ el('mass').setAttribute('cx',X);el('mass').setAttribute('cy',Y);
+ el('lever').setAttribute('d','M230 220 H'+X);
+ el('force').setAttribute('d','M'+X+' '+Y+' v60 m-6 -9 l6 9 6 -9');
+ el('answer').textContent='Hebelarm '+Math.abs(h).toFixed(1)+' mm · Kippmoment '+Math.abs(.00981*kg*h).toFixed(2)+' Nm'
+}
+document.oninput=update;update()
+</script></html>

@@ -1,0 +1,14 @@
+#!/bin/sh
+set -eu
+# Inspect the index, including files added with git add -f.
+blocked=$(git ls-files -ci --exclude-standard)
+if [ -n "$blocked" ]; then
+  printf 'Private oder ignorierte Dateien im Index\n%s\n' "$blocked" >&2
+  exit 1
+fi
+if git grep --cached -IlE -e '-----BEGIN ([A-Z0-9 ]+ )?PRIVATE KEY-----|github_pat_[[:alnum:]_]{30,}|gh[pousr]_[[:alnum:]]{30,}|[0-9]{1,2}[.,][0-9]{4,}? *[NS].*[0-9]{1,3}[.,][0-9]{4,}? *[EWO]' -- . ':!.githooks/pre-commit'; then
+  echo 'Bitte Schluessel oder genaue Koordinaten vor dem Commit entfernen.' >&2
+  exit 1
+else
+  [ "$?" = 1 ] || exit 1
+fi

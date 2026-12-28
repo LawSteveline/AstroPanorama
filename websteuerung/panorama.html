@@ -1,0 +1,380 @@
+<!doctype html>
+<html lang="de">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Panorama · AstroPanorama</title>
+<style>
+:root{color-scheme:dark;--base:#0b141e;--card:#13212f;--border:#304358;--light:#eff6fc;--dim:#a8bed1;--amber:#ffd089;--mint:#94e6ce}
+*{box-sizing:border-box}
+body{margin:0;background:var(--base);font:16px/1.45 system-ui,sans-serif;color:var(--light)}
+main,header>div{max-width:1070px;margin:auto;padding:0 16px}
+header{position:sticky;top:0;background:#0b141ef8;z-index:5;border-bottom:1px solid var(--border)}
+header>div,.row,.heading{display:flex;align-items:center;justify-content:space-between;gap:10px}
+header>div{min-height:64px}a{color:var(--mint);text-underline-offset:4px}
+button,input,select{font:inherit;border:1px solid var(--border);border-radius:10px;background:#0c1926;color:var(--light);padding:10px;min-height:45px}
+button{cursor:pointer;background:#23384b;font-weight:650}
+input,select{display:block;width:100%;margin-top:5px}
+input[type=checkbox]{width:21px;height:21px;min-height:0;accent-color:var(--amber);margin:2px 0;flex-shrink:0}
+button:disabled,fieldset:disabled{opacity:.52;cursor:default}
+.primary{color:#2e1d08;background:var(--amber);border-color:transparent}.halt{background:#58252b;color:#ffc5c5;border-color:#92474d;padding-inline:16px}
+h1,h2,p{margin:0}h1{font-size:clamp(28px,5vw,42px);letter-spacing:-.04em}h2,summary{font-size:18px;font-weight:650}
+summary{cursor:pointer}label,small,.fine{color:var(--dim);font-size:14px}
+label{display:block}label.check{display:flex;gap:10px;align-items:flex-start;color:var(--light)}
+strong{color:var(--amber)}.heading{padding:24px 0}.eyebrow{letter-spacing:.18em;font-size:12px;color:var(--amber);font-weight:bold}
+.panel,details{background:var(--card);border-radius:18px;border:1px solid var(--border);padding:18px;margin-bottom:14px}
+.panel>*+*,details>*+*{margin-top:14px}
+.grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px}
+.layout{display:grid;grid-template-columns:1.15fr 1fr;gap:18px;align-items:start}
+aside{min-width:0}
+[hidden]{display:none!important}
+#framing>*+*{margin-top:10px}
+#live{width:100%;display:block;max-height:34vh;object-fit:contain;background:#060c12;border-radius:10px}
+.pad{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:6px;align-items:center;text-align:center}
+.pad button{touch-action:manipulation;min-height:48px;font-size:15px;padding:5px}
+.pad button:first-child,.pad button:last-child{grid-column:2}
+.pad #west{grid-column:1}
+section{scroll-margin-top:78px}
+#position{color:var(--mint);font-size:13px;font-variant-numeric:tabular-nums;white-space:pre-line}
+#frameMsg{color:var(--amber);font-size:14px}
+#marks button{width:100%;font-size:14px;padding:8px}
+#marks small{display:block;text-align:center;margin-top:4px}
+#framing h2{flex:1.25}#framing .row button{font-size:14px}
+#area>*+*{margin-top:10px}
+#preview{width:100%;display:block;background:linear-gradient(180deg,#0b1528,#1d3746);border-radius:12px;border:1px solid var(--border)}
+.stat{display:grid;grid-template-columns:1fr 1fr 1fr;gap:6px}
+.stat b{display:block;font-size:clamp(17px,2.4vw,25px);font-variant-numeric:tabular-nums;color:var(--amber)}
+.stat div{font-size:13px;color:var(--dim)}.row>*{flex:1}
+#notice,#issues,#state,#spot{white-space:pre-line;overflow-wrap:anywhere}
+#notice,#issues{color:#ffd4a0}#state{font-weight:bold}#spot{color:var(--mint);font-size:14px}
+#badge{font-size:13px;color:var(--dim)}#lastFiles a{display:block;padding:6px}
+#notice:not(:empty){border-radius:10px;background:#4b341d;padding:10px}
+progress{accent-color:var(--mint);width:100%}footer{padding:4px 0 36px}
+fieldset{border:0;padding:0;margin:0;min-width:0}
+@media(max-width:760px){.layout{display:flex;flex-direction:column;gap:0}aside{position:static;width:100%}fieldset{width:100%}.panel,details{padding:14px}header>div{gap:6px;font-size:14px}#badge{max-width:115px}#preview{max-height:230px}.heading{padding:15px 0}main{padding:0 12px}.row button{font-size:15px}}
+</style>
+</head>
+<body>
+<header><div><a href="/#motor">← Startracker</a><span id="badge">Pi wird geprüft …</span><button class="halt" id="stop">Stopp</button></div></header>
+<main>
+<div class="heading"><div><div class="eyebrow">AUFNAHME &nbsp; / &nbsp; X + Y</div><h1>Panorama</h1></div><a href="/#camera">Kamera ↗</a></div>
+<div class="layout">
+<aside>
+<section class="panel" id="framing">
+<div class="row"><h2>Bildausschnitt</h2><button id="liveBtn">Livebild starten</button></div>
+<label>Planung<select id="method">
+<option value="first">Ab hier · oben links</option>
+<option value="corners">Zwei Eckbilder merken</option>
+<option value="center">Winkel ab Bildmitte</option>
+</select></label>
+<p class="fine" id="hint"></p>
+<img id="live" hidden alt="Canon Livebild">
+<p class="fine" id="liveMsg" role="status" hidden></p>
+<div class="grid" id="strides">
+<label>X · Impulse <select id="stepX"></select><small id="degX"></small></label>
+<label>Y · Impulse <select id="stepY"></select><small id="degY"></small></label>
+</div>
+<div class="pad" id="pad">
+<button id="up" disabled>↑ Hoch</button>
+<button id="west" disabled>← Links</button>
+<output id="position">X / Y</output>
+<button id="east" disabled>Rechts →</button>
+<button id="down" disabled>↓ Runter</button>
+</div>
+<div class="grid" id="marks" hidden>
+<div><button id="markA" disabled>A · Oben links</button><small id="aPos">Offen</small></div>
+<div><button id="markB" disabled>B · Unten rechts</button><small id="bPos">Offen</small></div>
+</div>
+<p id="frameMsg" role="status"></p>
+<label class="check" id="safeLabel"><input id="armSafe" type="checkbox">Aufbau gesichert, Achsen eingemessen und Weg frei. Haltekraft entfällt bei Stopp, Ausfall oder Serienende.</label>
+<small id="checkY">Winkel sind Rechenwerte. Y zuerst mit wenigen Impulsen ohne Kamera prüfen. Unter „Achsen und Impulstest“ zählen Impulse pro Motorumdrehung.</small>
+<button id="arm" disabled>Nullpunkt setzen &amp; halten</button>
+<p class="fine" id="hold" hidden>Achsen halten. Stopp löst die Haltekraft und löscht die Eckpunkte. Bei Schrittverlust neu beginnen.</p>
+<div class="row"><a href="#areaPanel">Bildbereich ↓</a><a href="#record">Zur Aufnahme ↓</a></div>
+</section>
+<section class="panel" id="overview">
+<div class="stat"><div><b id="count">–</b>Aufnahmen</div><div><b id="shape">–</b>Spalten × Zeilen</div><div><b id="duration">–</b>ca. Fahrzeit + Fotos</div></div>
+<svg id="preview" viewBox="0 0 560 270" role="img" aria-label="Panorama-Raster mit Fahrweg"></svg>
+<div class="fine" id="summary"></div>
+<div id="issues"></div>
+<div class="row"><button id="refresh">Plan berechnen</button><button id="demo">Simulation</button></div>
+<small>Die Simulation bewegt keine Motoren und löst keine Kamera aus.</small>
+<div id="state" role="status">Bereit</div>
+<progress id="progress" max="1" value="0"></progress>
+<div id="spot"></div>
+<div id="notice" role="alert"></div>
+</section>
+</aside>
+<fieldset id="inputs">
+<section class="panel" id="areaPanel">
+<h2>01 &nbsp; Bildbereich</h2>
+<label>Serienname<input id="name" maxlength="60" value="Panorama 01"></label>
+<div id="area" hidden>
+<p class="fine">Die aktuelle Blickrichtung ist 0° / 0°. Gib die gewünschten Bildränder an. Rechts und oben sind positiv. Für 60° Breite um die Mitte trägst du −30° und +30° ein.</p>
+<div class="grid">
+<label>Links · X °<input id="left" type="number" step="any" value="-30"></label>
+<label>Rechts · X °<input id="right" type="number" step="any" value="30"></label>
+<label>Unten · Y °<input id="bottom" type="number" step="any" value="-10"></label>
+<label>Oben · Y °<input id="top" type="number" step="any" value="10"></label>
+</div></div>
+<div class="grid" id="size">
+<label>Gesamtbreite °<input id="spanX" type="number" step="any" value="60"></label>
+<label>Gesamthöhe °<input id="spanY" type="number" step="any" value="20"></label>
+</div>
+<div class="grid">
+<label>Überlappung %<input id="overlap" type="number" min="10" max="85" value="30"></label>
+<label>Brennweite mm<input id="focal" type="number" min="10" max="2000" value="150"></label>
+</div>
+</section>
+<section class="panel">
+<h2>02 &nbsp; Kamera und Objektiv</h2>
+<label>Kameramodell<input id="camera" value="Canon EOS 5D Mark III" maxlength="60"></label>
+<label>Montage<select id="portrait"><option value="0">Querformat</option><option value="1">Hochformat</option></select></label>
+<div class="grid">
+<label>Sensorbreite mm<input id="sensor_w" type="number" step="any" value="36"></label>
+<label>Sensorhöhe mm<input id="sensor_h" type="number" step="any" value="24"></label>
+<label>Breite px<input id="width" type="number" value="5760"></label>
+<label>Höhe px<input id="height" type="number" value="3840"></label>
+<label>Ausschwingen s<input id="settle" type="number" step=".1" value="1.5"></label>
+<label>Belichtung s (Plan)<input id="exposure" type="number" step="any" value="0.05"></label>
+</div>
+<p class="fine">Sensor und Brennweite bestimmen den Bildwinkel. Die Auflösung dient der Größenschätzung. Belichtungszeit und Bildformat stellst du an der Kamera ein. USB- und Speicherzeiten kommen hinzu.</p>
+</section>
+<details id="drive">
+<summary>03 &nbsp; Achsen und Impulstest</summary>
+<p id="xinfo" class="fine"></p>
+<p class="fine">X dreht den Sockel, Y neigt die Kamera. Am HW-702 ist die Y-Auflösung bei drei Jumpern unbestätigt. Zuerst ohne Kamera und mit freier, abgestützter Achse testen. Ein Test zählt rohe Impulse ohne Richtungsumkehr.</p>
+<div class="grid">
+<label>Testachse<select id="axis"><option value="y">Y · Neigung</option><option value="x">X · Schwenk</option></select></label>
+<label>Testimpulse<select id="pulses"><option>10</option><option>50</option><option>100</option><option>200</option><option>400</option></select></label>
+</div>
+<label class="check"><input type="checkbox" id="testSafe">Achse abgestützt, Weg frei und Test ohne Kamera.</label>
+<div class="row"><button id="minus">− Test</button><button id="plus">+ Test</button></div>
+<p class="fine">Markierung an der Motorwelle beobachten. Impulse durch Umdrehungen teilen. Bei 0,9° sind z. B. 3.200 Impulse 1/8 und 6.400 Impulse 1/16. Die Eingabe ändert keine Jumper.</p>
+<label>Y · gemessene Impulse je Motorumdrehung<input id="y_turn" type="number" min="0" placeholder="0 = unbekannt" value="0"></label>
+<label>Y · Untersetzung (48/16 × 46/18)<input id="y_ratio" type="number" step="any" value="7.666666666666667"></label>
+<div class="grid">
+<label class="check"><input type="checkbox" id="invert_x">X umkehren</label>
+<label class="check"><input type="checkbox" id="invert_y">Y umkehren</label>
+</div>
+<p class="fine">Geprüfter Fahrweg ab aktuellem Nullpunkt. Die Grenzen sind Softwarewerte, keine gemessenen Anschläge. Nach jedem Test die Referenz neu setzen.</p>
+<div class="grid">
+<label>X min °<input id="xmin" type="number" value="-90"></label>
+<label>X max °<input id="xmax" type="number" value="90"></label>
+<label>Y min °<input id="ymin" type="number" value="-20"></label>
+<label>Y max °<input id="ymax" type="number" value="20"></label>
+</div>
+<button id="save">Achseinstellungen auf Pi speichern</button>
+</details>
+<section class="panel" id="record">
+<h2>04 &nbsp; Aufnehmen</h2>
+<p class="fine">Drehachse senkrecht stellen, Kamera ausbalancieren und gegen Absinken sichern. Manuelle Belichtung und Fokus, einzelnes RAW oder JPEG. Keine automatische Rückfahrt. Nach dem letzten Bild, bei Stopp oder Ausfall entfällt das Haltemoment.</p>
+<label class="check"><input id="confirmed" type="checkbox">Bildbereich, Impulse, Richtung, Kabel und gesamten Fahrweg geprüft. Ich bleibe beim Gerät.</label>
+<p id="readyText"></p>
+<button class="primary" id="capture" disabled>Panorama aufnehmen</button>
+</section>
+</fieldset>
+</div>
+<details><summary>Aufnahmeprotokolle auf dem Pi</summary>
+<p class="fine">Fotos liegen auf der Kamerakarte. Das Protokoll speichert Reihenfolge, Winkel, Dateipfade und Kameraeinstellungen für den Import in Panorama Studio.</p><div id="lastFiles"></div>
+</details>
+<footer class="fine">Während einer Aufnahme bleibt der Pi zuständig, auch wenn du das Handy trennst. Stopp beendet die Fahrt. Ein bereits ausgelöstes Foto kann noch gespeichert werden.</footer>
+</main>
+<script>
+const $=id=>document.getElementById(id);
+const keys=['left','right','bottom','top','spanX','spanY','focal','overlap','sensor_w','sensor_h','width','height','settle','exposure','y_turn','y_ratio','xmin','xmax','ymin','ymax'];
+let frame=null,xt=0,liveOn=false,jobMode='',generation=0;
+let plan=null, busy=false, device=false, serial=0,timer, activeId='',pending=false,previous=null;
+const fmt=(n,d=1)=>n.toLocaleString('de-DE',{maximumFractionDigits:d});
+function data(){
+ const s={name:$('name').value,camera:$('camera').value,portrait:$('portrait').value==='1',invert_x:$('invert_x').checked,invert_y:$('invert_y').checked};
+ for(const k of keys)s[k]=$(k).value===''?null:Number($(k).value);
+ s.method=$('method').value;
+ return s
+}
+async function request(path,arg){
+ const opt=arg===undefined?{cache:'no-store'}:{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(arg)};
+ const r=await fetch('/panorama/'+path,opt),value=await r.json();
+ if(!r.ok)throw Error(value.error||'Anfrage fehlgeschlagen');
+ return value
+}
+function notice(msg){$('notice').textContent=msg}
+function live(on,error=''){
+ liveOn=on;
+ const img=$('live');
+ $('liveBtn').textContent=on?'Livebild stoppen':'Livebild starten';
+ $('liveMsg').textContent=error;
+ $('liveMsg').hidden=!error;
+ img.hidden=!on;
+ if(on)img.src='/camera/live?t='+Date.now();
+ else img.removeAttribute('src')
+}
+$('liveBtn').onclick=()=>live(!liveOn);
+$('live').onerror=()=>{if(liveOn)live(false,'Livebild unterbrochen. Kamera prüfen und neu starten.')};
+for(const id of ['stepX','stepY']){
+ for(const n of [1,5,10,20,50,100,200,400,500,1000,2000,5000]){
+  const o=document.createElement('option');o.value=String(n);o.textContent=fmt(n);$(id).append(o)
+ }
+ $(id).value=id==='stepX'?'200':'10';
+ $(id).onchange=enable
+}
+const dirs={west:'left',east:'right',up:'up',down:'down'};
+const coords=p=>p?'X '+fmt(p[0],4)+'°\nY '+fmt(p[1],4)+'°':'Offen';
+function frameControls(){
+ const mode=$('method').value, manual=mode!=='center',corners=mode==='corners',locked=busy||pending;
+ $('method').disabled=locked;
+ $('method').querySelector('[value="center"]').disabled=!!frame;
+ $('area').hidden=manual;$('size').hidden=mode!=='first';$('marks').hidden=!corners;
+ $('hint').textContent=corners?'A oben links merken, dann nach rechts und unten fahren und B merken. Die Serie fährt zuerst zu A zurück.':manual?'Das aktuelle Bild ist Foto 1. Breite und Höhe unten umfassen das ganze Panorama. Die erste Reihe läuft nach rechts, dann geht es nach unten.':'Die aktuelle Blickrichtung ist die Mitte. Bildränder unten eingeben.';
+ $('pad').hidden=$('strides').hidden=!manual;
+ $('checkY').hidden=!manual||!!frame||busy;
+ $('arm').hidden=$('safeLabel').hidden=!manual||!!frame||busy;
+ $('hold').hidden=!frame;
+ $('arm').disabled=locked||!device||!$('armSafe').checked||!!frame;
+ $('liveBtn').disabled=!liveOn&&busy&&!['jog','arm','demo'].includes(jobMode);
+ $('position').textContent=frame?coords(frame.pos):'X / Y';
+ $('aPos').textContent=coords(frame?.a);$('bPos').textContent=coords(frame?.b);
+ const disabled=locked||!device||!frame;
+ for(const id of Object.keys(dirs))$(id).disabled=disabled;
+ $('markA').disabled=disabled;$('markB').disabled=disabled||!frame?.a;
+ for(const el of $('drive').querySelectorAll('input,button,select'))el.disabled=!!frame;
+ const yt=Number($('y_turn').value)*Number($('y_ratio').value);
+ for(const [axis,turn] of [['X',xt],['Y',yt]]){
+  $('deg'+axis).textContent=turn>0?'≈ '+fmt(Number($('step'+axis).value)*360/turn,5)+'°':'Achse einmessen'
+ }
+}
+function enable(){
+ frameControls();
+ $('inputs').disabled=busy||pending;
+ $('demo').disabled=busy||pending||!plan||!!frame;
+ $('refresh').disabled=busy||pending;
+ $('capture').disabled=!plan||busy||pending||!device||plan.issues.length>0||!$('confirmed').checked;
+ $('readyText').textContent=!device?'Nano nicht bereit':!plan?'Plan berechnen':plan.issues.join(' ')||plan.points.length+' Fotos auf Kamerakarte';
+}
+function paint(current=0,done=0){
+ if(!plan)return;
+ const d=plan.bounds,sx=x=>40+480*(x-d.left)/(d.right-d.left),sy=y=>32+206*(d.top-y)/(d.top-d.bottom);
+ const r=Math.max(1,Math.min(14,195/plan.cols,82/plan.rows));
+ const dots=plan.points.map(p=>[sx(p.x),sy(p.y),p.index]);
+ let svg='<rect x="40" y="32" width="480" height="206" fill="#192d41" stroke="#6990ab" stroke-dasharray="4 5"/>';
+ svg+='<g font-size="16" fill="#c6d6e5"><text x="40" y="259">'+fmt(d.left,3)+'°</text><text x="520" y="259" text-anchor="end">'+fmt(d.right,3)+'°</text><text x="280" y="22" text-anchor="middle">Y '+fmt(d.top,3)+'°</text><text x="280" y="259" text-anchor="middle">Y '+fmt(d.bottom,3)+'°</text></g>';
+ const pt=plan.points[Math.max(0,current-1)];
+ if(pt)svg+='<rect x="'+sx(pt.x-plan.fov_x/2)+'" y="'+sy(pt.y+plan.fov_y/2)+'" width="'+480*plan.fov_x/(d.right-d.left)+'" height="'+206*plan.fov_y/(d.top-d.bottom)+'" fill="#ffc66c22" stroke="#ffce80"/>';
+ svg+='<polyline stroke="#93adbf" stroke-width="2" fill="none" points="'+dots.map(([x,y])=>x+','+y).join(' ')+'"/>';
+ for(const [x,y,i] of dots){
+  svg+='<circle cx="'+x+'" cy="'+y+'" r="'+r+'" fill="'+(i===current?'#ffbf61':i<=done?'#80e5c4':'#c3d6e9')+'"/>';
+  if(r>=8&&i<1000)svg+='<text x="'+x+'" y="'+(y+4)+'" fill="#122130" text-anchor="middle" font-weight="700" font-size="'+(r*.88)+'">'+i+'</text>'
+ }
+ $('preview').innerHTML=svg
+}
+async function refresh(){
+ const ticket=++serial;
+ try{
+  const result=await request('plan',data());if(ticket!==serial)return;
+  plan=result;const p=plan;
+  $('shape').textContent=p.cols+' × '+p.rows;$('count').textContent=p.points.length;
+  $('duration').textContent=p.estimate<60?p.estimate+' s':fmt(p.estimate/60)+' min';
+  $('summary').textContent='Bildwinkel '+fmt(p.fov_x,2)+'° × '+fmt(p.fov_y,2)+'° · Überlappung X / Y '+[p.overlap_x,p.overlap_y].map(v=>v==null?'–':fmt(v)+' %').join(' / ')+' · ca. '+fmt(p.image_width)+' × '+fmt(p.image_height)+' px vor Beschnitt';
+  $('issues').textContent=p.issues.join(' ');notice('');paint();enable()
+ }catch(e){if(ticket===serial){plan=null;notice(e.message);enable()}}
+}
+function invalidate(){
+ clearTimeout(timer);serial++;plan=null;$('confirmed').checked=false;
+ for(const id of ['count','shape','duration','summary','issues','preview'])$(id).replaceChildren();
+ enable();timer=setTimeout(refresh,270)
+}
+async function files(){
+ const ids=await request('files');$('lastFiles').replaceChildren();
+ for(const id of ids){const a=document.createElement('a');a.textContent='Protokoll #'+id;a.href='/panorama/files/'+id;a.download='panorama-'+id+'.json';$('lastFiles').append(a)}
+ if(!ids.length)$('lastFiles').textContent='Noch keine Serien.'
+}
+function renderStatus(s){
+ const ended=busy&&!s.active;
+ const changed=frame?.token!==s.frame?.token;
+ if(s.frame&&!frame){
+  if($('method').value==='center')$('method').value='first';
+  for(const [k,v] of Object.entries(s.frame.profile)){
+   if(typeof v==='boolean')$(k).checked=v;
+   else $(k).value=v
+  }
+ }
+ jobMode=s.mode;xt=s.x_turn;frame=s.frame;
+ busy=s.active;device=s.verbindung==='verbunden'&&s.motor==='aus'&&!s.x_error;
+ if(busy&&s.mode==='capture'&&liveOn)live(false);
+ if(changed||ended||busy){
+  $('frameMsg').textContent=busy?s.phase:frame?frame.b?'Eckbilder gespeichert · Raster unten':frame.a?'A gespeichert · jetzt B anfahren':'Position gehalten':s.phase;
+  $('armSafe').checked=false;
+  if(!busy&&(changed||(ended&&s.mode==='capture')))invalidate()
+ }
+ $('badge').textContent=busy?s.mode==='demo'?'Simulation':'In Arbeit':device?'Nano verbunden':s.verbindung==='verbunden'?'Motor aktiv':'Nano · '+s.verbindung;
+ if(frame&&!busy)$('badge').textContent='Achsen halten';
+ $('xinfo').textContent='X übernimmt die Tracker-Einstellung · '+fmt(s.x_turn)+' Impulse pro Achsumdrehung.';
+ $('state').textContent=s.phase+(s.total?' · '+s.done+' / '+s.total:'');
+ $('progress').max=s.total||1;$('progress').value=s.done;
+ const p=s.point;
+ $('spot').textContent=(p&&p.row?'Reihe '+p.row+' · Spalte '+p.col+' · X '+fmt(p.x,2)+'° · Y '+fmt(p.y,2)+'°':'')+(s.file?'\n'+s.file:'');
+ if(plan&&s.revision===plan.revision&&previous!==[s.revision,s.index,s.done].join('/')){
+  paint(s.index,s.done);previous=[s.revision,s.index,s.done].join('/')
+ }
+ if(s.id!==activeId||(ended&&s.mode==='capture')){activeId=s.id;files().catch(e=>notice(e.message))}
+ if(ended)$('confirmed').checked=false;
+ enable()
+}
+async function poll(){
+ const ticket=generation;
+ try{const state=await request('status');if(!pending&&ticket===generation)renderStatus(state)}
+ catch(e){device=false;enable();$('badge').textContent='Pi nicht erreichbar'}
+ setTimeout(poll,busy?330:frame?850:1400)
+}
+async function position(action,extra){
+ if(pending||busy)return;
+ const ticket=++generation;
+ try{
+  pending=true;enable();$('frameMsg').textContent='Wird übertragen …';
+  const state=await request(action,{token:frame?.token,...extra});
+  if(ticket===generation)renderStatus(state)
+ }catch(e){$('frameMsg').textContent=e.message}
+ finally{if(ticket===generation){pending=false;enable()}}
+}
+$('armSafe').onchange=enable;
+$('method').onchange=()=>{if(frame&&$('method').value==='center')$('method').value='first';invalidate()};
+$('arm').onclick=()=>position('arm',{settings:data(),confirmed:$('armSafe').checked});
+for(const [id,direction] of Object.entries(dirs))$(id).onclick=()=>position('jog',{direction,steps:Number($(['west','east'].includes(id)?'stepX':'stepY').value)});
+for(const corner of ['a','b'])$('mark'+corner.toUpperCase()).onclick=()=>position('mark',{corner});
+async function run(mode,sign){
+ if(pending&&mode!=='stop')return;
+ const ticket=++generation;
+ try{
+  if(mode==='capture'&&liveOn)live(false);
+  const isTest=mode==='test';
+  const arg=mode==='stop'?{}:isTest?{axis:$('axis').value,pulses:sign*Number($('pulses').value),confirmed:$('testSafe').checked}:{settings:data(),revision:plan?.revision,confirmed:$('confirmed').checked};
+  pending=true;enable();notice('');const state=await request(mode,arg);
+  if(ticket!==generation)return;
+  renderStatus(state);
+  $('confirmed').checked=false;$('testSafe').checked=false;
+  if(mode!=='stop')$('overview').scrollIntoView({block:'center'})
+ }catch(e){notice(e.message);$('overview').scrollIntoView({block:'center'})}
+ finally{if(ticket===generation){pending=false;enable()}}
+}
+$('inputs').addEventListener('input',e=>{if(['testSafe','confirmed','axis','pulses'].includes(e.target.id)){enable();return}invalidate()});
+$('save').onclick=async()=>{try{await request('save',data());notice('Achseinstellungen gespeichert.')}catch(e){notice(e.message)}$('overview').scrollIntoView({block:'center'})};
+$('refresh').onclick=refresh;
+for(const k of ['demo','capture','stop'])$(k).onclick=()=>run(k);
+$('minus').onclick=()=>run('test',-1);$('plus').onclick=()=>run('test',1);
+(async()=>{
+ try{
+  const s=await request('status'),cfg=s.active&&s.settings?s.settings:s.frame?.profile||await request('config');
+  if(s.frame?.a)$('method').value='corners';
+  for(const [k,v] of Object.entries(cfg))if($(k)){
+   if(k==='portrait')$(k).value=v?'1':'0';
+   else if(typeof v==='boolean')$(k).checked=v;
+   else $(k).value=v
+  }
+  renderStatus(s);await refresh();await files();
+  const sync=await fetch('/context',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({zeit_utc_ms:Date.now()})});
+  if(!sync.ok)notice('Zeit für das Aufnahmeprotokoll fehlt.')
+ }catch(e){notice(e.message)}finally{poll()}
+})();
+</script>
+</body>
+</html>

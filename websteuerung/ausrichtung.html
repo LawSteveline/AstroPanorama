@@ -1,0 +1,348 @@
+<p id="syncDetail"></p>
+<h3>Demo: Polausrichtung</h3>
+<p>Gespeicherte Messungen ohne Kameraverbindung. Der gelbe Kreis markiert das Ziel, der weiße die Bildmitte.</p>
+<label>Kalibrierung<select id="demoGroup" onchange="pickGroup(this.value)"></select></label>
+<div class="fieldRow"><label>Foto<select id="demoPhotoChoice" onchange="showDemo()"></select></label>
+<button onclick="showDemo()">Foto mit Richtung anzeigen</button></div>
+<p id="demoHint"></p>
+<label>Markierung<select id="demoMode" onchange="selectMark(this.value)">
+<option value="polar">Polachse</option><option value="m42">Orionnebel M42</option><option value="m31">Andromeda M31</option></select></label>
+<h4>Aufgenommenes Livebild</h4>
+<label>Video<select id="demoVideo" onchange="selectVideo()"></select></label>
+<input type="range" id="clipPosition" min="0" max="0" step="1" value="0" oninput="clipLabel()" onchange="measure('video',false)" aria-label="Videoposition">
+<div id="clipLabel"></div>
+<button class="start" onclick="measure('video',true)">Video auswerten</button>
+<button onclick="haltView()">Pause</button>
+<p>Der Pi kombiniert bis zu zehn Bilder und gleicht kleine Schwenks aus. Pro Messung vergeht etwa eine Videosekunde. Die Polkorrektur gilt nur für die ursprüngliche Kameramontage.</p>
+<h3>Polausrichtung auswerten</h3>
+<label>Kalibrierung<select id="astroGroup" onchange="pickGroup(this.value)"></select></label>
+<p id="groupInfo"></p>
+<button onclick="reloadGroups()">Liste aktualisieren</button>
+<button onclick="astroRun('gruppe')">Drei Bilder neu auswerten</button>
+<p id="astroStatus" role="status"></p><div id="astroResult"></div>
+<h4>Montierung ausrichten</h4>
+<p>Höhe und Azimut unterhalb der Motorachse verstellen. Kurz stillhalten, bis die nächste Messung erscheint. Die Kamera bleibt fest auf dem Tracker.</p>
+<button class="start" onclick="measure('live',true,'polar')">Live ausrichten</button>
+<button onclick="measure('live',false,'polar')">Einmal messen</button>
+<button class="stop" onclick="haltView()">Live stoppen</button>
+<h4>Foto prüfen</h4>
+<label>Nachkontrollbild<select id="astroImage" onchange="haltView();clearMark()"></select></label>
+<button onclick="astroRun('einzel')">Einzelbild nachkontrollieren</button>
+<button onclick="astroRun('capture')">Neues Foto und Nachkontrolle</button>
+<p>Fotos benötigen zusätzlich die Belichtung und die Übertragung der CR2-Datei. Die Nachführung übernimmt die Auswahl aus der Kalibrierung.</p>
+<details><summary>Alle Reihen und unvollständige Gruppen</summary><div id="groupHistory"></div></details>
+<h4>Ziel finden</h4>
+<label>Kalibrierung<select id="targetGroup" onchange="pickGroup(this.value)"></select></label>
+<label>Himmelsobjekt<select id="astroTarget" onchange="selectMark(this.value)">
+<option value="m31">Andromeda M31</option><option value="m42">Orionnebel M42</option></select></label>
+<p>Der Pfeil zeigt im Bild zum Objekt. Zum Anvisieren die Kamera schwenken. Nach einer Änderung der Kameramontage die Polachse neu kalibrieren.</p>
+<button class="start" onclick="measure('live',true,$id('astroTarget').value)">Ziel live suchen</button>
+<button onclick="measure('live',false,$id('astroTarget').value)">Einmal messen</button>
+<button class="stop" onclick="haltView()">Live stoppen</button>
+<button onclick="showReference()">Im letzten Kalibrierfoto zeigen</button>
+<style>
+#alignDock{position:sticky;top:62px;z-index:42;background:#0b192a;border:1px solid #395c78;border-radius:14px;padding:8px;margin:6px 0;box-shadow:0 12px 25px #0006}
+#alignDock[hidden],#dockFrame[hidden]{display:none}
+#dockFrame{clear:both;position:relative;text-align:center;line-height:0}
+#alignDock img,#fieldCanvas{display:block;width:auto;max-height:32vh;max-height:32dvh;max-width:100%;margin:auto;border-radius:9px}
+#alignDock [hidden]{display:none!important}
+#dockBadge,#fieldStatus,#clipLabel,#groupInfo,#astroResult,#calEval,#syncDetail{font-size:14px;line-height:1.45;overflow-wrap:anywhere;white-space:pre-line}
+#dockBadge{color:#c4d8ec;font-size:12px;letter-spacing:.03em}
+#fieldStatus{color:#ffdc81;padding:5px 2px 1px}
+#clipPosition{width:100%;padding:0;accent-color:var(--mint)}
+#fieldStatus.ok,#calEval,#groupInfo{color:var(--mint)}
+.st-section[data-tab] h3:first-child{margin-top:0}
+.st-section[data-tab] select:not(#speed):not(#dir),#calName{display:block;width:100%;margin:5px 0 12px;font-size:15px}
+#astroResult,#calEval:not(:empty),#syncResult,#syncDetail{padding:9px 11px;background:#1a3047;border-radius:10px}
+#astroResult:empty{display:none}
+#groupHistory p{font-size:14px;overflow-wrap:anywhere}
+#calError{color:#ffbdbe}#calName{max-width:100%}
+@media(max-height:500px){#alignDock{position:relative;top:0}#fieldCanvas{max-height:60vh}}
+</style>
+<script>
+const $id=id=>document.getElementById(id);
+let groupRows=[],clips=[],selectedGroup='',activeTab='',modelNow=null,calNow=null;
+let viewEpoch=0,displayMark=null,markMode='polar',looping=false,latestJob='',waitingFor='',lastCalKey='',catalogEpoch=0;
+const dateText=ms=>ms?new Date(ms).toLocaleString('de-DE',{day:'2-digit',month:'2-digit',hour:'2-digit',minute:'2-digit',second:'2-digit'}):'Ohne Handyzeit';
+const degrees=v=>Math.abs(v).toFixed(2).replace('.',',')+'°';
+const sourceName=f=>f.replace(/^0[1-3]_/,'').replace(/\.CR2$/i,'');
+function groupLabel(g){
+ return [g.name,dateText(g.zeit),'#'+g.id.slice(-5),g.files.length?sourceName(g.files[0])+(g.files.length>1?' – '+sourceName(g.files.at(-1)):''):'',g.winkel?g.winkel+'°':''].filter(Boolean).join(' · ');
+}
+function choices(el,rows,selected,empty){
+ el.replaceChildren();
+ for(const [id,title] of rows)el.add(new Option(title,id));
+ if(!rows.length)el.add(new Option(empty,''));
+ if(rows.some(r=>r[0]===selected))el.value=selected;
+}
+async function api(url,data){
+ const r=await fetch(url,data===undefined?{cache:'no-store'}:{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(data)});
+ const j=await r.json();if(!r.ok)throw Error(j.error||'Anfrage fehlgeschlagen');return j
+}
+function note(msg,ok=false){$id('fieldStatus').textContent=msg;$id('fieldStatus').classList.toggle('ok',ok)}
+function dock(title,expand=true){
+ $id('alignDock').hidden=false;$id('dockBadge').textContent=title;
+ if(expand){$id('dockFrame').hidden=false;$id('dockClose').textContent='Bild einklappen';$id('dockClose').setAttribute('aria-expanded','true')}
+}
+function clearMark(){
+ displayMark=null;$id('fieldCanvas').hidden=true;note('');
+ if(!previewOn)$id('alignDock').hidden=true;
+}
+function haltView(){
+ viewEpoch++;
+ if(looping){$id('dockBadge').textContent='Pause · letzte Momentaufnahme';looping=false}
+}
+function startView(title){
+ haltView();if(previewOn)togglePreview();clearMark();dock(title);$id('preview').style.display='none';return viewEpoch
+}
+function onAlignmentTab(key){
+ if(activeTab!==key){haltView();clearMark();activeTab=key;waitingFor=''}
+ if(['demo','analysis','targets'].includes(key)){
+  markMode=key==='demo'?$id('demoMode').value:key==='targets'?$id('astroTarget').value:'polar';
+  reloadGroups().then(()=>{
+   if(activeTab!==key||!modelNow||displayMark||looping||waitingFor)return;
+   if(key==='demo')showDemo();
+   else if(key==='analysis'&&modelNow.markierungen)showReference()
+  }).catch(e=>$id('astroStatus').textContent=e.message)
+ }
+}
+function selectMark(value){markMode=value;if(displayMark)paint()}
+function paint(){
+ const {img,mark,detail}=displayMark, canvas=$id('fieldCanvas'),ctx=canvas.getContext('2d');
+ const w=canvas.width=img.naturalWidth,h=canvas.height=img.naturalHeight;
+ ctx.drawImage(img,0,0);canvas.hidden=false;
+ if(!mark)return;
+ const p=mark.punkte[markMode],c=mark.korrektur,unit=w/960;
+ if(!p||p.x===null){note('Ziel genau gegenüber. Keine eindeutige Bildrichtung.');return}
+ const dx=(p.x-.5)*w,dy=(p.y-.5)*h,angle=Math.atan2(dy,dx);
+ const len=Math.hypot(dx,dy),scale=Math.min((w/2-36*unit)/Math.max(Math.abs(dx),.001),(h/2-36*unit)/Math.max(Math.abs(dy),.001));
+ ctx.save();ctx.translate(w/2,h/2);ctx.scale(unit,unit);
+ ctx.shadowColor='black';ctx.shadowBlur=6*unit;ctx.lineWidth=4;ctx.strokeStyle='#fff';
+ ctx.beginPath();ctx.arc(0,0,10,0,Math.PI*2);ctx.stroke();
+ ctx.rotate(angle);ctx.strokeStyle='#ffda52';ctx.fillStyle='#ffda52';ctx.lineWidth=6;
+ const end=(p.sichtbar?len:len*scale)/unit;
+ if(p.sichtbar){ctx.beginPath();ctx.arc(end,0,23,0,Math.PI*2);ctx.stroke()}
+ const tip=end-(p.sichtbar?32:0);
+ if(tip>36){ctx.beginPath();ctx.moveTo(Math.max(19,tip-112),0);ctx.lineTo(tip-19,0);ctx.stroke();ctx.beginPath();ctx.moveTo(tip,0);ctx.lineTo(tip-28,-17);ctx.lineTo(tip-28,17);ctx.closePath();ctx.fill()}
+ ctx.restore();
+ const line=markMode==='polar'?correctionText(c):markMode.toUpperCase()+' · '+degrees(p.abstand_grad)+' zur Mitte';
+ ctx.save();ctx.scale(unit,unit);ctx.font='bold 34px system-ui';ctx.textAlign='center';
+ ctx.lineWidth=7;ctx.lineJoin='round';ctx.strokeStyle='#000';ctx.fillStyle='#ffdf77';
+ const baseline=dy<0?h/unit-22:45;
+ ctx.strokeText(line,480,baseline,910);ctx.fillText(line,480,baseline,910);ctx.restore();
+ note(line+'\n'+(p.sichtbar?'Kreis im Bild':'Pfeil zum Bildrand')+' · '+mark.matches+' Sterne'+detail,true);
+}
+function correctionText(c){
+ return (c.alt_korrektur>=0?'Höher ':'Tiefer ')+degrees(c.alt_korrektur)+' · '+(c.az_korrektur>=0?'Ost ':'West ')+degrees(c.az_korrektur)
+}
+async function present(src,mark,title,detail,epoch){
+ const img=new Image();img.src=src;await img.decode();
+ if(epoch!==viewEpoch)return;
+ dock(title,false);$id('preview').style.display='none';displayMark={img,mark,detail};paint()
+}
+function saved(mark,title){
+ const epoch=startView(title);note('Foto wird geladen …');
+ return present('/demo/image?'+new URLSearchParams({id:mark.bildgruppe,name:mark.bild}),mark,title+' · '+sourceName(mark.bild),'',epoch)
+ .catch(()=>{if(epoch===viewEpoch)note('Foto konnte nicht geladen werden.')})
+}
+function summary(m){
+ const c=m.korrektur;
+ return 'Achse · Höhe '+(c.alt<0?'−':'')+degrees(c.alt)+' · Azimut '+degrees(c.az)+'\n'+correctionText(c)+' · Polfehler '+degrees(c.gesamtfehler)+
+ (m.drehungen?'\nDrehungen '+m.drehungen.map(degrees).join(' / ')+' · Achsenabweichung '+degrees(m.streuung_grad):'')+'\n'+m.warnung
+}
+async function reloadGroups(preferred){
+ const serial=++catalogEpoch,d=await api('/astro/groups');
+ if(serial!==catalogEpoch)return;
+ groupRows=d.groups;clips=d.videos;
+ const complete=groupRows.filter(x=>x.files.length===3);
+ const choice=preferred||selectedGroup;
+ selectedGroup=(complete.find(x=>x.id===choice)||complete[0])?.id||'';
+ for(const id of ['astroGroup','demoGroup','targetGroup'])choices($id(id),complete.map(x=>[x.id,groupLabel(x)+(x.modell?' ✓':' · offen')]),selectedGroup,'Noch keine Dreiergruppe');
+ const photos=groupRows.flatMap(g=>g.files.map((n,i)=>[g.id+'/'+n,dateText(g.zeiten[i])+' · '+sourceName(n)+(g.files.length===3?' · Reihe':g.files.length===2?' · 2/3':' · Kontrolle')]));
+ const prev=$id('astroImage').value;
+ const ref=complete.find(g=>g.id===selectedGroup);
+ const other=groupRows.filter(g=>g.files.length===1&&ref&&(g.quelle===selectedGroup||
+  (!g.quelle&&!g.winkel&&g.zeit>=ref.zeit&&g.zeit-ref.zeit<12*3600000&&!complete.some(x=>x.zeit>ref.zeit&&x.zeit<=g.zeit))));
+ choices($id('astroImage'),photos,(preferred||!prev)?(other[0]?other[0].id+'/'+other[0].files[0]:selectedGroup+'/'+ref?.files.at(-1)):prev,'Keine Fotos');
+ const history=$id('groupHistory');history.replaceChildren();
+ for(const g of groupRows){let p=document.createElement('p');p.textContent=groupLabel(g)+' · '+(g.modell?'ausgewertet':g.files.length===3?'bereit':g.files.length===1&&!g.winkel?'Einzelbild':g.files.length+'/3');history.append(p)}
+ const videoId=$id('demoVideo').value;
+ choices($id('demoVideo'),clips.map((v,i)=>[v.id,'Video '+(i+1)+' · '+dateText(v.zeit)+' · '+v.dauer+' s']),videoId,'Kein Video mit Zeitreferenz');
+ if(videoId!==$id('demoVideo').value)selectVideo();
+ const demoRows=(ref?.files||[]).map((n,i)=>[String(i),'Bild '+(i+1)+' · '+sourceName(n)]);
+ for(const g of other.slice().reverse())demoRows.push([g.id,'Kontrolle · '+sourceName(g.files[0])+' · '+dateText(g.zeit)+(g.quelle?'':' (zeitlich zugeordnet)')]);
+ choices($id('demoPhotoChoice'),demoRows,preferred?'2':$id('demoPhotoChoice').value||'2','Kein Foto');
+ $id('demoHint').textContent=other.length?other.length+' Kontrollfotos im Foto-Menü. Für die damalige Korrektur muss die Kamera fest montiert geblieben sein.':'';
+ const key=selectedGroup+ref?.modellzeit;
+ if(modelNow?._key!==key){
+  modelNow=null;
+  if(ref?.modell){
+   const model=await api('/demo/model?id='+selectedGroup);
+   if(serial!==catalogEpoch)return;
+   model._key=key;modelNow=model
+  }
+  $id('astroResult').textContent=modelNow?summary(modelNow):'';
+ }
+ $id('groupInfo').textContent=ref?groupLabel(ref)+'\n'+(ref.mm?String(ref.mm).replace(/ mm$/,'')+' mm · ':'')+(modelNow?'Ausgewertet ✓':'Auswertung ausstehend'):'Erst drei Bilder in einer Gruppe aufnehmen.';
+}
+async function pickGroup(sid){
+ haltView();clearMark();waitingFor='';$id('astroStatus').textContent='';
+ await reloadGroups(sid);
+ if(activeTab==='demo')showDemo();
+ else if(activeTab==='analysis'&&modelNow?.markierungen)showReference();
+}
+function showReference(){
+ if(modelNow?.markierungen)return saved(modelNow.markierungen.at(-1),'Referenzfoto');
+ dock('Kalibrierung');note('Bitte unter Auswertung die drei Bilder neu auswerten.')
+}
+async function showDemo(){
+ const value=$id('demoPhotoChoice').value;
+ if(value.length>2&&modelNow){
+  const epoch=startView('Demo · Nachkontrolle');note('Kontrollfoto wird vermessen …');
+  try{
+   const d=await api('/astro/view',{gruppe:selectedGroup,kontrolle:value});
+   if(epoch===viewEpoch)await saved(d.mark,'Demo · Nachkontrolle')
+  }catch(e){if(epoch===viewEpoch)note(e.message)}
+  return
+ }
+ const point=modelNow?.markierungen?.[Number(value)];
+ if(point)return saved(point,'Demo · Kalibrierung');
+ dock('Demo');note('Für diese Gruppe zuerst die drei Bilder neu auswerten.')
+}
+function selectVideo(){
+ haltView();const v=clips.find(x=>x.id===$id('demoVideo').value);
+ const pos=$id('clipPosition');pos.max=v?Math.floor((v.bilder-10)/30):0;pos.value=0;clipLabel()
+}
+function clipLabel(){
+ const v=clips.find(x=>x.id===$id('demoVideo').value);
+ $id('clipLabel').textContent=v?'Ca. '+$id('clipPosition').value+' / '+v.dauer+' s'+(v.geschaetzt?' · Uhrzeit rekonstruiert':''):'Video fehlt'
+}
+async function measure(kind,continuous,mode){
+ if(mode)markMode=mode;
+ const video=kind==='video',pos=$id('clipPosition'),epoch=startView(video?'Videodemo':'Livebild');
+ const sid=selectedGroup;
+ if(!modelNow){note('Zuerst eine Gruppe mit Auswertung wählen.');return}
+ if(video&&!$id('demoVideo').value){note('Kein Video verfügbar.');return}
+ looping=continuous;
+ note(video?'Videobild wird vermessen …':'Livebild wird gestartet …');
+ while(epoch===viewEpoch){
+  try{
+   const index=Number(pos.value),before=performance.now();
+   const d=await api('/astro/view',{gruppe:sid,...(video?{video:$id('demoVideo').value,index:index*30}:{})});
+   if(epoch!==viewEpoch)return;
+   const title=(video?'Videodemo · '+index+' s':continuous?'Live':'Momentaufnahme')+' · '+d.dauer.toFixed(2)+' s Auswertung'+(d.stabilisiert?' · stabilisiert':'');
+   await present('data:image/jpeg;base64,'+d.jpeg,d.mark,title,d.alter?' · '+d.alter.toFixed(1)+' s alt':'',epoch);
+   if(epoch!==viewEpoch)return;
+   if(d.fehler)note(d.fehler);
+   if(!continuous||video&&index>=Number(pos.max)){looping=false;return}
+   if(video){await new Promise(r=>setTimeout(r,Math.max(0,1000-(performance.now()-before))));if(epoch!==viewEpoch)return;pos.value=index+1;clipLabel()}
+   else await new Promise(r=>setTimeout(r,80))
+  }catch(e){if(epoch===viewEpoch){clearMark();looping=false;dock('Messung angehalten');note(e.message)}return}
+ }
+}
+function calError(e){$id('calError').textContent=e?.message||''}
+async function calAction(action){
+ try{
+  haltView();if(previewOn)togglePreview();clearMark();calError();
+  const data={winkel:Number($id('calAngle').value),brennweite:Number($id('calFocal').value),name:$id('calName').value};
+  await api('/calibration/'+action,data);await calUpdate()
+ }catch(e){calError(e)}
+}
+async function calAuto(){
+ try{
+  haltView();if(previewOn)togglePreview();clearMark();calError();
+  if(!calNow?.id||calNow.count||calNow.info?.quelle)throw Error('Zuerst eine neue Gruppe anlegen.');
+  if(calNow.winkel!==Number($id('calAngle').value)||calNow.brennweite!==Number($id('calFocal').value))throw Error('Winkel oder Brennweite geändert. Neue Gruppe anlegen.');
+  if(!$id('calConfirm').checked)throw Error('Bitte freien Weg und Einstellungen bestätigen.');
+  let c=await saveMotorConfig({microsteps:Number($id('motorMicro').value),gear_ratio:Number($id('calGear').value)});
+  await api('/calibration/auto',{konfiguration_version:2,microsteps:c.microsteps,gear_ratio:c.gear_ratio,nachfuehren:$id('calTracking').checked,bestaetigt:true,richtung:$id('dir').value});
+  await calUpdate()
+ }catch(e){calError(e)}
+}
+async function calStop(){try{await api('/calibration/stop',{});await calUpdate()}catch(e){calError(e)}}
+async function calUpdate(){
+ const d=await api('/calibration/status');calNow=d;
+ if(d.info?.quelle){$id('astroStatus').textContent=d.message;return}
+ const label=[d.info?.name,dateText(d.info?.zeit),d.id?'#'+d.id.slice(-5):'',d.winkel?d.winkel+'° · '+d.brennweite+' mm':''].filter(Boolean).join(' · ');
+ $id('calTitle').textContent=d.id?label:'Neue Gruppe anlegen';
+ $id('calStatus').textContent=d.count+' / 3 · '+d.message;
+ let key=d.id+'/'+d.count;
+ if(key!==lastCalKey){
+  if(d.id&&d.info&&lastCalKey===''){
+   $id('calName').value=d.info.name||'';$id('calAngle').value=d.winkel;$id('calFocal').value=d.brennweite
+  }
+  lastCalKey=key;$id('calEval').textContent='';
+  const files=$id('calFiles');files.replaceChildren();
+  for(let name of d.files){let a=document.createElement('a');a.textContent=name;a.href='/calibration/file?'+new URLSearchParams({id:d.id,name});files.append(a,document.createElement('br'))}
+  await reloadGroups(d.count===3?d.id:undefined);
+  if(d.count===3&&modelNow?.gruppe===d.id)$id('calEval').textContent='Ausgewertet ✓\n'+summary(modelNow)
+ }
+}
+async function astroRun(mode){
+ try{
+  const epoch=startView('Auswertung');markMode='polar';
+  if(!selectedGroup)throw Error('Keine vollständige Kalibriergruppe');
+  note('Auftrag wird gestartet …');
+  const task=await api('/astro/'+mode,{gruppe:selectedGroup,bild:$id('astroImage').value,richtung:$id('dir').value,nachfuehren:$id('calTracking').checked});
+  if(epoch!==viewEpoch)return;
+  waitingFor=task.id;
+  if(epoch===viewEpoch)await jobUpdate()
+ }catch(e){waitingFor='';note(e.message);$id('astroStatus').textContent=e.message}
+}
+async function jobUpdate(){
+ const d=await api('/astro/status');
+ if(!d.id)return;
+ const auto=d.gruppe===calNow?.id&&d.modus==='gruppe';
+ const current=d.gruppe===selectedGroup;
+ if(auto)$id('calEval').textContent=d.message+(d.result?' ✓\n'+summary(d.result):'');
+ if(current&&(d.busy||latestJob!==d.id))$id('astroStatus').textContent=d.message;
+ if(d.busy){
+  if(waitingFor===d.id&&current&&!looping)note(d.modus==='capture'&&calNow?.info?.quelle?calNow.message:d.message);
+  return
+ }
+ if(latestJob===d.id&&waitingFor!==d.id)return;
+ latestJob=d.id;
+ const show=(waitingFor===d.id&&current&&activeTab==='analysis')||(auto&&['analysis','calibration'].includes(activeTab)&&!looping);
+ if(waitingFor===d.id)waitingFor='';
+ const epoch=viewEpoch;
+ await reloadGroups(auto&&show?d.gruppe:undefined);
+ if(!show||selectedGroup!==d.gruppe||epoch!==viewEpoch)return;
+ if(!d.result){clearMark();dock('Auswertung');note(d.message);return}
+ $id('astroResult').textContent=summary(d.result);
+ if(d.modus==='capture')$id('astroImage').value=d.result.bild.bildgruppe+'/'+d.result.bild.datei;
+ markMode='polar';await saved(d.result.markierungen.at(-1),d.modus==='gruppe'?'Kalibriert · Bild 3':'Nachkontrolle')
+}
+async function manualPhoneSync(){
+ const btn=$id('timeSyncButton');
+ try{btn.disabled=true;await syncPhone();const d=await api('/context');
+ if(d.zeit_utc_ms==null||d.referenz_alter_s>10)throw Error('Keine Zeitbestätigung');
+ $id('syncResult').textContent='Bestätigt · '+dateText(d.zeit_utc_ms);btn.textContent='✓ Zeit übertragen'
+ }catch(e){$id('syncResult').textContent=e.message}finally{btn.disabled=false}
+}
+function initAlignment(nav){
+ const dockEl=document.createElement('div');dockEl.id='alignDock';dockEl.hidden=true;
+ dockEl.innerHTML='<button id="dockClose" type="button">Bild einklappen</button><div id="dockBadge"></div><div id="dockFrame"><canvas id="fieldCanvas" hidden></canvas></div><div id="fieldStatus"></div>';
+ nav.after(dockEl);$id('dockFrame').append($id('preview'));
+ document.querySelector('#calAngle').closest('p').insertAdjacentHTML('beforebegin','<label>Gruppenname (optional)<input id="calName" maxlength="48" placeholder="z. B. Garten · erster Versuch"></label><strong id="calTitle"></strong><p id="calError" role="alert"></p>');
+ $id('calStatus').insertAdjacentHTML('afterend','<div id="calEval" role="status"></div><p>Nach dem dritten Bild startet die Auswertung automatisch, wenn Standort und Zeit vorliegen.</p><button id="toAnalysis">Zur Auswertung</button>');
+ $id('toAnalysis').onclick=()=>{showTrackerTab('analysis');if(calNow?.count===3)pickGroup(calNow.id)};
+ const original=togglePreview;
+ togglePreview=function(){
+  if(!previewOn){haltView();clearMark();dock('Kameravorschau')}
+  original();
+  if(!previewOn)$id('dockBadge').textContent='Vorschau pausiert'
+ };
+ manualPhoneSync();
+ async function poll(){
+  try{
+   await calUpdate();await jobUpdate();
+   if(activeTab==='location'){
+    const d=await api('/context');$id('syncDetail').textContent='Pi · '+dateText(d.zeit_utc_ms)+'\n'+(d.breite==null?'Kein Standort':d.breite.toFixed(5)+'°, '+d.laenge.toFixed(5)+'° · '+d.quelle)
+   }
+  }catch(e){$id('astroStatus').textContent='Verbindung prüfen · '+e.message}
+  setTimeout(poll,1200)
+ }
+ document.addEventListener('visibilitychange',()=>{if(document.hidden)haltView();else reloadGroups()});
+ setTimeout(poll,400)
+}
+</script>
